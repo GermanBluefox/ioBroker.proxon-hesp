@@ -133,6 +133,10 @@ Quellen und Danksagung: siehe [NOTICE.md](NOTICE.md).
 
 ## Changelog
 
+### **WORK IN PROGRESS**
+
+- Fühlernamen T1 (Zuluft) und T10 (Kondensator) getauscht: Element 0 von Register 951 (0x022D) ist sehr wahrscheinlich der Kondensator, Element 8 (0x0194) die Zuluft (Hinweis aus dem HESP-Dokumentationsprojekt markusmauch/proxon-hesp). Bestehende Standard-Zuordnungen werden einmalig getauscht; die vor dem Update aufgezeichnete Historie bleibt unter den bisherigen IDs
+
 ### 0.6.2 (2026-11-23)
 
 - Objekte mit eigenen Einstellungen (z. B. History-Aufzeichnung) werden beim Abschalten einer Option nicht mehr gelöscht, sondern schreibgeschützt behalten; im Log erscheint eine Warnung

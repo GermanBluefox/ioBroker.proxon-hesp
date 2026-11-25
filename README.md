@@ -109,6 +109,10 @@ h0 h1 h2 | id (uint32 LE) | len (nibbles) | payload | CRC16 LE
 Sources and acknowledgements: see [NOTICE.md](NOTICE.md).
 
 ## Changelog
+### **WORK IN PROGRESS**
+
+- Sensor names T1 (supply air) and T10 (condenser) swapped: element 0 of register 951 (0x022D) is most likely the condenser, element 8 (0x0194) the supply air (hint from the HESP documentation project markusmauch/proxon-hesp). Existing default mappings are swapped once; history recorded before the update stays under the previous IDs
+
 ### 0.6.2 (2026-11-23)
 
 - Objects with custom settings (e.g. history logging) are no longer deleted when an option is disabled; they are kept read-only and a warning is logged
