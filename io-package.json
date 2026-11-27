@@ -167,7 +167,6 @@
     "pollList": "",
     "learnLog": false,
     "learnLogDays": 90,
-    "sensorsT1T10Fixed": true,
     "modules": [
       {
         "address": 2,

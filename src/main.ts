@@ -1989,18 +1989,19 @@ class ProxonHesp extends utils.Adapter {
                 Number(m.register) === 951 &&
                 old[Number(m.index)] === m.name,
         );
-        const mappings =
-            hits.length === 2
-                ? cfgMappings.map(m => (hits.includes(m) ? { ...m, name: old[Number(m.index) === 0 ? 8 : 0] } : m))
-                : cfgMappings;
-        if (hits.length === 2) {
-            this.log.warn(
-                'Sensor names corrected: register 951 element 0 is now T10 condenser, element 8 is T1 supply air. ' +
-                    'History recorded before this update is stored under the swapped IDs.',
-            );
-        } else {
-            this.log.info('Sensor names T1/T10: own mapping names found, not changed');
+        // new installations already use the corrected defaults: nothing to do, no restart
+        if (hits.length !== 2) {
+            return false;
         }
+        const mappings = cfgMappings.map(m =>
+            hits.includes(m) ? { ...m, name: old[Number(m.index) === 0 ? 8 : 0] } : m,
+        );
+        this.log.warn(
+            'Sensor names corrected: register 951 element 0 is now T10 condenser, element 8 is T1 supply air. ' +
+                'History recorded before this update is stored under the swapped IDs.',
+        );
+        // the flag is only written here (never as a default in io-package.json, an update would copy it into
+        // existing instances before the migration ran) and keeps a later manual renaming from being swapped back
         await this.updateConfig({ mappings, sensorsT1T10Fixed: true });
         return true;
     }
