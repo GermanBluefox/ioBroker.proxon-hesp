@@ -114,5 +114,12 @@ test('Dekodierung: Kalender, Uhrzeit, Lüfterstufe', () => {
     c.writeUInt32LE(14 | (5 << 5) | (30 << 11));
     assert.equal(decodeClock(c), '14:05:30');
     assert.equal(decodeAs(Buffer.from('1a100080', 'hex'), 'fanlevel'), 3);
-    assert.equal(decodeAs(Buffer.from('1a100090', 'hex'), 'fanlevel'), null);
+    // defrost (bit 28), reduction requested by the central control unit (bit 24), raised by the controller (bit 25)
+    assert.equal(decodeAs(Buffer.from('1a100090', 'hex'), 'fanlevel'), 3);
+    assert.equal(decodeAs(Buffer.from('12930081', 'hex'), 'fanlevel'), 2);
+    assert.equal(decodeAs(Buffer.from('1a130082', 'hex'), 'fanlevel'), 3);
+    assert.equal(decodeAs(Buffer.from('0a100080', 'hex'), 'fanlevel'), 1);
+    assert.equal(decodeAs(Buffer.from('22930090', 'hex'), 'fanlevel'), 4);
+    assert.equal(decodeAs(Buffer.from('02000000', 'hex'), 'fanlevel'), null);
+    assert.equal(decodeAs(Buffer.from('1a10', 'hex'), 'fanlevel'), null);
 });

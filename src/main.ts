@@ -8,6 +8,7 @@ import * as path from 'node:path';
 import { autoDecode, decodeAs, decodeCalendar, decodeClock, encodeCalendar, type ValueType } from './lib/decode';
 import { buildFrame, buildQuery, type Frame, FrameParser, FrameType, toHex } from './lib/hesp';
 import { type ConnType, createTransport, listSerialPorts, type Transport } from './lib/transport';
+import { MAPPINGS_070, missingMappings } from './lib/defaults';
 import { decodeParam, PARAM_ACCESS, PARAM_NAMES, PARAM_UNITS, parseDpList, ROOM_PARAM_NAMES } from './lib/params';
 import {
     fallbackFolder,
@@ -99,6 +100,8 @@ interface Config {
     eventLimit: number;
     modules: ModuleCfg[];
     mappings: MappingCfg[];
+    /** Set once the swapped default names of T1 (supply air) and T10 (condenser) were corrected (0.7.0) */
+    sensorsT1T10Fixed?: boolean;
     /** Schreiben von Raum-Sollwerten (SET 0x01FB) erlauben */
     allowWrite: boolean;
     /** Busadressen der Raummodule mit beschreibbarem Sollwert, z. B. "10,11,12" */
@@ -274,6 +277,12 @@ class ProxonHesp extends utils.Adapter {
 
         // IDs before 0.6.0 were German: migrate configuration and objects once (restarts the adapter if needed)
         if (await this.migrateToEnglishIds()) {
+            return;
+        }
+        if (await this.fixSensorsT1T10()) {
+            return;
+        }
+        if (await this.addMappings070()) {
             return;
         }
 
@@ -1961,6 +1970,75 @@ class ProxonHesp extends utils.Adapter {
 
     private learnDir(): string {
         return path.join(utils.getAbsoluteInstanceDataDir(this), 'learn');
+    }
+
+    /**
+     * Up to 0.6.x the default mappings named element 0 of register 951 (0x03B7) "T1 supply air" and element 8
+     * "T10 condenser". Element 0 is the warmer of the two while the heat pump runs, so it is the condenser and
+     * element 8 is the supply air. Swaps the two names once if they are still the former defaults.
+     * The recorded history stays under the old IDs, i.e. it changes its meaning at the time of the update.
+     * Returns true if the configuration was changed (the adapter is restarted).
+     */
+    private async fixSensorsT1T10(): Promise<boolean> {
+        if (this.cfg.sensorsT1T10Fixed) {
+            return false;
+        }
+        const old: Record<number, string> = { 0: 'temperatures.t1SupplyAir', 8: 'temperatures.t10Condenser' };
+        const cfgMappings = this.cfg.mappings || [];
+        const hits = cfgMappings.filter(
+            m =>
+                m &&
+                Number(m.module) === 2 &&
+                m.kind === 'R' &&
+                Number(m.register) === 951 &&
+                old[Number(m.index)] === m.name,
+        );
+        // new installations already use the corrected defaults: nothing to do, no restart
+        if (hits.length !== 2) {
+            return false;
+        }
+        const mappings = cfgMappings.map(m =>
+            hits.includes(m) ? { ...m, name: old[Number(m.index) === 0 ? 8 : 0] } : m,
+        );
+        this.log.warn(
+            'Sensor names corrected: register 951 element 0 is now T10 condenser, element 8 is T1 supply air. ' +
+                'History recorded before this update is stored under the swapped IDs.',
+        );
+        // the flag is only written here (never as a default in io-package.json, an update would copy it into
+        // existing instances before the migration ran) and keeps a later manual renaming from being swapped back
+        await this.updateConfig({ mappings, sensorsT1T10Fixed: true });
+        return true;
+    }
+
+    /**
+     * Adds the default mappings introduced in 0.7.0 (MAPPINGS_070) once to existing installations. Mappings that
+     * already exist (same name or same bit) are not added again. The marker file migration-0.7.0.json in the instance
+     * data directory records that this ran, so that mappings the user deletes later stay deleted and new installations
+     * (which get them from io-package.json) need no restart.
+     * Returns true if the configuration was changed (the adapter is restarted).
+     */
+    private async addMappings070(): Promise<boolean> {
+        const dir = utils.getAbsoluteInstanceDataDir(this);
+        const file = path.join(dir, 'migration-0.7.0.json');
+        if (fs.existsSync(file)) {
+            return false;
+        }
+        const cfgMappings = this.cfg.mappings || [];
+        const add = missingMappings(cfgMappings, MAPPINGS_070);
+        try {
+            fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(file, JSON.stringify({ added: add.map(m => m.name) }, null, 2));
+        } catch (e) {
+            // without the marker the mappings would be added again after the user deleted them: skip
+            this.log.warn(`Could not write ${file}, new default mappings not added: ${(e as Error).message}`);
+            return false;
+        }
+        if (!add.length) {
+            return false;
+        }
+        this.log.info(`New default mappings added: ${add.map(m => m.name).join(', ')} – restarting`);
+        await this.updateConfig({ mappings: [...cfgMappings, ...add] });
+        return true;
     }
 
     /**
