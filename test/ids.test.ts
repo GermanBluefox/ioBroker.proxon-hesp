@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { migrateId, NAMES, PATH_RENAMES, renameModule, renamePath, tr } from '../src/lib/ids';
+import { MAPPINGS_070 } from '../src/lib/defaults';
 import { I18N, OTHER_LANGS } from '../src/lib/i18n';
 
 const folders = new Map([
@@ -76,7 +77,8 @@ test('default mappings: names are English and translated', () => {
     const io = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'io-package.json'), 'utf8')) as {
         native: { mappings: { name: string }[]; modules: { name: string }[] };
     };
-    const renamed = new Set(Object.values(PATH_RENAMES));
+    // mappings added after 0.6.0 never had a German name
+    const renamed = new Set([...Object.values(PATH_RENAMES), ...MAPPINGS_070.map(m => m.name)]);
     for (const m of io.native.mappings) {
         assert.ok(renamed.has(m.name), `default mapping ${m.name} missing in the rename table`);
         assert.ok(NAMES[m.name], `default mapping ${m.name} has no translated name`);

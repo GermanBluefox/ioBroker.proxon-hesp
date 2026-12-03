@@ -7,24 +7,16 @@ export type ValueType =
     'auto' | 'float32' | 'int32' | 'uint32' | 'int16' | 'uint16' | 'uint8' | 'text' | 'calendar' | 'clock' | 'fanlevel';
 
 /**
- * Vollständige Statuswörter von DP 0x0208, die per Anzeigevergleich einer Lüfterstufe
- * zugeordnet wurden (Quelle: DNier/proxon-hesp-homeassistant, MIT). Andere Wörter -> null.
+ * DP 0x0208: Bits 3–6 enthalten die gerade laufende Lüfterstufe (1–4), unabhängig von den übrigen Statusbits
+ * (Abtauung, Vorheizung, Anhebung durch den Regler usw.). Bestätigt an drei Anlagen (FWT 2-R, P 2H-L, P2);
+ * ursprünglich über Anzeigevergleich ganzer Statuswörter gefunden (DNier/proxon-hesp-homeassistant, MIT).
+ *
+ * @param v Statuswort (uint32 LE)
  */
-const CONTROLLER_FAN_LEVELS: Record<number, number> = {
-    0x8000100a: 1,
-    0x80001012: 2,
-    0x82001312: 2,
-    0x8000101a: 3,
-    0x8000131a: 3,
-    0x8000921a: 3,
-    0x8000931a: 3,
-    0x8200131a: 3,
-    0x8200111a: 3,
-    0x80001022: 4,
-    0x80001122: 4,
-    0x80001422: 4,
-    0x80001522: 4,
-};
+export function controllerFanLevel(v: number): number | null {
+    const level = (v >>> 3) & 0x0f;
+    return level >= 1 && level <= 4 ? level : null;
+}
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
@@ -269,7 +261,7 @@ export function decodeAs(p: Buffer, type: ValueType, index = 0, count = 0): stri
         return decodeClock(p);
     }
     if (type === 'fanlevel') {
-        return p.length === 4 ? (CONTROLLER_FAN_LEVELS[p.readUInt32LE(0)] ?? null) : null;
+        return p.length === 4 ? controllerFanLevel(p.readUInt32LE(0)) : null;
     }
     if (type === 'auto') {
         const d = autoDecode(p, count);

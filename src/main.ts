@@ -8,6 +8,7 @@ import * as path from 'node:path';
 import { autoDecode, decodeAs, decodeCalendar, decodeClock, encodeCalendar, type ValueType } from './lib/decode';
 import { buildFrame, buildQuery, type Frame, FrameParser, FrameType, toHex } from './lib/hesp';
 import { type ConnType, createTransport, listSerialPorts, type Transport } from './lib/transport';
+import { MAPPINGS_070, missingMappings } from './lib/defaults';
 import { decodeParam, PARAM_ACCESS, PARAM_NAMES, PARAM_UNITS, parseDpList, ROOM_PARAM_NAMES } from './lib/params';
 import {
     fallbackFolder,
@@ -279,6 +280,9 @@ class ProxonHesp extends utils.Adapter {
             return;
         }
         if (await this.fixSensorsT1T10()) {
+            return;
+        }
+        if (await this.addMappings070()) {
             return;
         }
 
@@ -2003,6 +2007,37 @@ class ProxonHesp extends utils.Adapter {
         // the flag is only written here (never as a default in io-package.json, an update would copy it into
         // existing instances before the migration ran) and keeps a later manual renaming from being swapped back
         await this.updateConfig({ mappings, sensorsT1T10Fixed: true });
+        return true;
+    }
+
+    /**
+     * Adds the default mappings introduced in 0.7.0 (MAPPINGS_070) once to existing installations. Mappings that
+     * already exist (same name or same bit) are not added again. The marker file migration-0.7.0.json in the instance
+     * data directory records that this ran, so that mappings the user deletes later stay deleted and new installations
+     * (which get them from io-package.json) need no restart.
+     * Returns true if the configuration was changed (the adapter is restarted).
+     */
+    private async addMappings070(): Promise<boolean> {
+        const dir = utils.getAbsoluteInstanceDataDir(this);
+        const file = path.join(dir, 'migration-0.7.0.json');
+        if (fs.existsSync(file)) {
+            return false;
+        }
+        const cfgMappings = this.cfg.mappings || [];
+        const add = missingMappings(cfgMappings, MAPPINGS_070);
+        try {
+            fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(file, JSON.stringify({ added: add.map(m => m.name) }, null, 2));
+        } catch (e) {
+            // without the marker the mappings would be added again after the user deleted them: skip
+            this.log.warn(`Could not write ${file}, new default mappings not added: ${(e as Error).message}`);
+            return false;
+        }
+        if (!add.length) {
+            return false;
+        }
+        this.log.info(`New default mappings added: ${add.map(m => m.name).join(', ')} – restarting`);
+        await this.updateConfig({ mappings: [...cfgMappings, ...add] });
         return true;
     }
 
